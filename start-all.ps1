@@ -43,7 +43,7 @@ function Wait-Port {
     throw "Timed out waiting for $Name on port $Port."
 }
 
-Write-Host "Starting PostgreSQL, RabbitMQ, and Keycloak via Docker Compose..." -ForegroundColor Yellow
+Write-Host "Starting PostgreSQL, MongoDB, RabbitMQ, and Keycloak via Docker Compose..." -ForegroundColor Yellow
 docker compose -f (Join-Path $Root "docker-compose.yml") up -d
 
 Wait-Port -Port 27017 -Name "MongoDB"

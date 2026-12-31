@@ -16,10 +16,13 @@ public class ActivityMessageListener {
     private final ActivityAIService aiService;
     private final RecommendationRepository recommendationRepository;
 
-    @RabbitListener(queues = "activity.queue")
+    @RabbitListener(queues = "${rabbitmq.queue.name}")
     public void processActivity(Activity activity) {
+        if (recommendationRepository.findByActivityId(activity.getId()).isPresent()) {
+            log.info("Recommendation already exists for activity {}, skipping duplicate event.", activity.getId());
+            return;
+        }
         log.info("Received activity for processing: {}", activity.getId());
-//        log.info("Generated Recommendation: {}", aiService.generateRecommendation(activity));
         Recommendation recommendation = aiService.generateRecommendation(activity);
         recommendationRepository.save(recommendation);
     }

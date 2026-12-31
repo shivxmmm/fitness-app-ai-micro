@@ -31,7 +31,9 @@ public class ActivityController {
 
 
     @GetMapping("/{activityId}")
-    public ResponseEntity<ActivityResponse> getActivity(@PathVariable String activityId){
-        return ResponseEntity.ok(activityService.getActivityById(activityId));
+    public ResponseEntity<ActivityResponse> getActivity(
+            @PathVariable String activityId,
+            @RequestHeader("X-User-ID") String userId){
+        return ResponseEntity.ok(activityService.getActivityById(activityId, userId));
     }
 }

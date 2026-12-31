@@ -11,6 +11,15 @@ spring:
     port: 5672
     username: guest
     password: guest
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 2000
+          max-attempts: 3
+          multiplier: 2.0
+          max-interval: 10000
 
 
 eureka:
@@ -29,6 +38,11 @@ rabbitmq:
     name: activity.queue
   routing:
     key: activity.tracking
+  dlx:
+    name: fitness.dlx
+  dlq:
+    name: activity.dlq
+    routing-key: activity.dlq
 
 
 gemini:

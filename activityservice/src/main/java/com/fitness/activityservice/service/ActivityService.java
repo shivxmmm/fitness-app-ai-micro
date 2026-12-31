@@ -4,11 +4,13 @@ import com.fitness.activityservice.ActivityRepository;
 import com.fitness.activityservice.dto.ActivityRequest;
 import com.fitness.activityservice.dto.ActivityResponse;
 import com.fitness.activityservice.model.Activity;
+import com.fitness.activityservice.model.OutboxEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -20,7 +22,7 @@ public class ActivityService {
 
     private final ActivityRepository activityRepository;
     private final UserValidationService userValidationService;
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxPublisherService outboxPublisherService;
 
     @Value("${rabbitmq.exchange.name}")
     private String exchange;
@@ -46,12 +48,9 @@ public class ActivityService {
 
         Activity savedActivity = activityRepository.save(activity);
 
-        // Publish to RabbitMQ for AI Processing
-        try {
-            rabbitTemplate.convertAndSend(exchange, routingKey, savedActivity);
-        } catch(Exception e) {
-            log.error("Failed to publish activity to RabbitMQ : ", e);
-        }
+        // Persist outbox event first, then attempt immediate publish (scheduled retries on failure)
+        OutboxEvent outboxEvent = outboxPublisherService.enqueue(savedActivity, exchange, routingKey);
+        outboxPublisherService.publishNowOrDefer(outboxEvent);
 
         return mapToResponse(savedActivity);
     }
@@ -77,9 +76,16 @@ public class ActivityService {
                 .collect(Collectors.toList());
     }
 
-    public ActivityResponse getActivityById(String activityId) {
-        return activityRepository.findById(activityId)
-                .map(this::mapToResponse)
-                .orElseThrow(() -> new RuntimeException("Activity not found with id: " + activityId));
+    public ActivityResponse getActivityById(String activityId, String userId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Activity not found with id: " + activityId));
+
+        if (userId == null || !userId.equals(activity.getUserId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You do not have access to this activity");
+        }
+
+        return mapToResponse(activity);
     }
 }

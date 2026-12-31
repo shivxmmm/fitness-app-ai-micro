@@ -22,6 +22,23 @@ import ActivityList from "./components/ActivityList";
 import ActivityDetail from "./components/ActivityDetail";
 import { BrandLogo } from "./components/Icons";
 
+const Footer = () => (
+  <Box
+    component="footer"
+    sx={{
+      py: 2.5,
+      px: 2,
+      textAlign: "center",
+      borderTop: "1px solid #e5e9f2",
+      backgroundColor: "rgba(255, 255, 255, 0.7)",
+    }}
+  >
+    <Typography variant="caption" color="text.secondary">
+      all rights reserved by shivam kakade
+    </Typography>
+  </Box>
+);
+
 const ActivitiesPage = ({ userName }) => {
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -194,26 +211,33 @@ function App() {
           sx={{
             minHeight: "100vh",
             display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            px: 2,
-            py: 4,
+            flexDirection: "column",
             background:
               "radial-gradient(circle at 15% 20%, rgba(13, 148, 136, 0.14), transparent 40%), radial-gradient(circle at 85% 80%, rgba(2, 132, 199, 0.12), transparent 42%), #f4f6fa",
           }}
         >
-          <Paper
-            elevation={0}
+          <Box
             sx={{
-              width: "100%",
-              maxWidth: 480,
-              p: { xs: 3.5, sm: 5 },
-              borderRadius: 4,
-              border: "1px solid #e5e9f2",
-              boxShadow: "0 20px 50px rgba(15, 23, 42, 0.08)",
-              textAlign: "center",
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              px: 2,
+              py: 4,
             }}
           >
+            <Paper
+              elevation={0}
+              sx={{
+                width: "100%",
+                maxWidth: 480,
+                p: { xs: 3.5, sm: 5 },
+                borderRadius: 4,
+                border: "1px solid #e5e9f2",
+                boxShadow: "0 20px 50px rgba(15, 23, 42, 0.08)",
+                textAlign: "center",
+              }}
+            >
             <Box sx={{ display: "inline-flex", mb: 2.5 }}>
               <BrandLogo size={54} />
             </Box>
@@ -272,10 +296,12 @@ function App() {
               Sign in to Continue
             </Button>
 
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2.5 }}>
-              Powered by Spring Boot Microservices, Keycloak &amp; Gemini AI
-            </Typography>
-          </Paper>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2.5 }}>
+                Powered by Spring Boot Microservices, Keycloak &amp; Gemini AI
+              </Typography>
+            </Paper>
+          </Box>
+          <Footer />
         </Box>
       ) : !authReady ? (
         <Box
@@ -380,6 +406,8 @@ function App() {
               <Route path="/" element={<Navigate to="/activities" replace />} />
             </Routes>
           </Box>
+
+          <Footer />
         </Box>
       )}
     </Router>

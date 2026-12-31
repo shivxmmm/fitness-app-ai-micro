@@ -43,6 +43,7 @@
   ],
   "users": [
     {
+      "id": "4fcba8f3-5449-4563-8af4-7a75d11bea1d",
       "username": "testuser",
       "enabled": true,
       "emailVerified": true,
