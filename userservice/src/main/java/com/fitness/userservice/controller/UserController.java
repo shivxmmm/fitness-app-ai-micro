@@ -17,8 +17,10 @@ public class UserController {
     private UserService userService;
 
     @GetMapping("/{userId}")
-    public ResponseEntity<UserResponse> getUserProfile(@PathVariable String userId){
-        return ResponseEntity.ok(userService.getUserProfile(userId));
+    public ResponseEntity<UserResponse> getUserProfile(
+            @PathVariable String userId,
+            @RequestHeader("X-User-ID") String requesterId){
+        return ResponseEntity.ok(userService.getUserProfile(userId, requesterId));
     }
 
     @PostMapping("/register")

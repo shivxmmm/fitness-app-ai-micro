@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -22,10 +23,10 @@ public class UserService {
                     .bodyToMono(Boolean.class)
                     .onErrorResume(WebClientResponseException.class, e -> {
                         if (e.getStatusCode() == HttpStatus.NOT_FOUND)
-                            return Mono.error(new RuntimeException("User Not Found: " + userId));
+                            return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found: " + userId));
                         else if (e.getStatusCode() == HttpStatus.BAD_REQUEST)
-                            return Mono.error(new RuntimeException("Invalid Request: " + userId));
-                        return Mono.error(new RuntimeException("Unexpected error: " + e.getMessage()));
+                            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Request: " + userId));
+                        return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "User validation service error"));
                     });
         }
 
@@ -38,10 +39,10 @@ public class UserService {
                 .bodyToMono(UserResponse.class)
                 .onErrorResume(WebClientResponseException.class, e -> {
                     if (e.getStatusCode() == HttpStatus.BAD_REQUEST)
-                        return Mono.error(new RuntimeException("Bad Request: " + e.getMessage()));
+                        return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid registration data"));
                     else if (e.getStatusCode() == HttpStatus.INTERNAL_SERVER_ERROR)
-                        return Mono.error(new RuntimeException("Internal Server Error: " + e.getMessage()));
-                    return Mono.error(new RuntimeException("Unexpected error: " + e.getMessage()));
+                        return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "User registration service error"));
+                    return Mono.error(new ResponseStatusException(e.getStatusCode(), "User registration failed"));
                 });
     }
 }

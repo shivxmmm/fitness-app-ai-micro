@@ -1,10 +1,16 @@
+const keycloakUrl = (import.meta.env.VITE_KEYCLOAK_URL || "").replace(/\/$/, "");
+const keycloakRealm = import.meta.env.VITE_KEYCLOAK_REALM || "fitness-oauth2";
+const clientId = import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "oauth2-pkce-client";
+const redirectUri = (import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, "");
+const realmBase = `${keycloakUrl}/realms/${keycloakRealm}/protocol/openid-connect`;
+
 export const authConfig = {
-    clientId: 'oauth2-pkce-client',
-    authorizationEndpoint: 'http://localhost:8181/realms/fitness-oauth2/protocol/openid-connect/auth',
-    tokenEndpoint: 'http://localhost:8181/realms/fitness-oauth2/protocol/openid-connect/token',
-    logoutEndpoint: 'http://localhost:8181/realms/fitness-oauth2/protocol/openid-connect/logout',
-    redirectUri: 'http://localhost:5173',
-    scope: 'openid profile email',
-    autoLogin: false,
-    onRefreshTokenExpire: (event) => event.logIn(),
-  }
+  clientId,
+  authorizationEndpoint: `${realmBase}/auth`,
+  tokenEndpoint: `${realmBase}/token`,
+  logoutEndpoint: `${realmBase}/logout`,
+  redirectUri,
+  scope: "openid profile email",
+  autoLogin: false,
+  onRefreshTokenExpire: (event) => event.logIn(),
+};

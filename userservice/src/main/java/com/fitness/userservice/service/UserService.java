@@ -6,7 +6,9 @@ import com.fitness.userservice.model.User;
 import com.fitness.userservice.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Slf4j
@@ -32,9 +34,15 @@ public class UserService {
         return mapToResponse(savedUser);
     }
 
-    public UserResponse getUserProfile(String userId) {
+    public UserResponse getUserProfile(String userId, String requesterId) {
         User user = repository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User Not Found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User Not Found"));
+
+        if (requesterId == null || !requesterId.equals(user.getKeycloakId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You do not have access to this user profile");
+        }
 
         return mapToResponse(user);
     }

@@ -4,13 +4,13 @@ server:
 spring:
   data:
     mongodb:
-      uri: mongodb://localhost:27017/fitnessrecommendation
-      database: fitnessrecommendation
+      uri: ${AI_MONGODB_URI:mongodb://localhost:27017/fitnessrecommendation}
+      database: ${AI_MONGODB_DATABASE:fitnessrecommendation}
   rabbitmq:
-    host: localhost
-    port: 5672
-    username: guest
-    password: guest
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:}
+    password: ${RABBITMQ_PASSWORD:}
     listener:
       simple:
         default-requeue-rejected: false
@@ -21,15 +21,12 @@ spring:
           multiplier: 2.0
           max-interval: 10000
 
-
 eureka:
   instance:
-    prefer-ip-address: true
-    ip-address: 127.0.0.1
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
   client:
     serviceUrl:
-      defaultZone: http://localhost:8761/eureka/
-
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
 rabbitmq:
   exchange:
@@ -44,8 +41,16 @@ rabbitmq:
     name: activity.dlq
     routing-key: activity.dlq
 
-
 gemini:
   api:
     url: ${GEMINI_API_URL:}
     key: ${GEMINI_API_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

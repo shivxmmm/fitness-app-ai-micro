@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.util.Optional;
+
 @Component
 @Slf4j
 @RequiredArgsConstructor
@@ -30,43 +32,42 @@ public class KeycloakUserSyncFilter implements GlobalFilter, Ordered {
                 .filter(JwtAuthenticationToken.class::isInstance)
                 .cast(JwtAuthenticationToken.class)
                 .map(JwtAuthenticationToken::getToken)
-                .flatMap(jwt -> syncAndForward(exchange, chain, jwt))
-                .switchIfEmpty(Mono.defer(() -> {
-                    // Never trust a client-supplied X-User-ID header when there is no verified JWT
-                    ServerHttpRequest sanitized = exchange.getRequest().mutate()
-                            .headers(headers -> headers.remove(USER_ID_HEADER))
+                .flatMap(this::syncAndResolveUserId)
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(optUserId -> {
+                    // Resolve the user first so chain.filter() is always invoked exactly once
+                    ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
+                            .headers(headers -> {
+                                if (optUserId.isPresent()) {
+                                    headers.set(USER_ID_HEADER, optUserId.get());
+                                } else {
+                                    headers.remove(USER_ID_HEADER);
+                                }
+                            })
                             .build();
-                    return chain.filter(exchange.mutate().request(sanitized).build());
-                }));
+                    return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                });
     }
 
-    private Mono<Void> syncAndForward(ServerWebExchange exchange, GatewayFilterChain chain, Jwt jwt) {
+    private Mono<String> syncAndResolveUserId(Jwt jwt) {
         String keycloakId = jwt.getSubject();
         if (keycloakId == null || keycloakId.isBlank()) {
             log.warn("Verified JWT is missing subject (sub) claim");
-            ServerHttpRequest sanitized = exchange.getRequest().mutate()
-                    .headers(headers -> headers.remove(USER_ID_HEADER))
-                    .build();
-            return chain.filter(exchange.mutate().request(sanitized).build());
+            return Mono.empty();
         }
 
         RegisterRequest registerRequest = buildRegisterRequest(jwt, keycloakId);
 
         return userService.validateUser(keycloakId)
                 .flatMap(exists -> {
-                    if (!exists) {
+                    if (!Boolean.TRUE.equals(exists)) {
                         return userService.registerUser(registerRequest).then();
                     }
                     log.debug("User {} already exists, skipping sync.", keycloakId);
                     return Mono.empty();
                 })
-                .then(Mono.defer(() -> {
-                    // Always overwrite any incoming X-User-ID with the verified JWT subject
-                    ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
-                            .headers(headers -> headers.set(USER_ID_HEADER, keycloakId))
-                            .build();
-                    return chain.filter(exchange.mutate().request(mutatedRequest).build());
-                }));
+                .thenReturn(keycloakId);
     }
 
     private RegisterRequest buildRegisterRequest(Jwt jwt, String keycloakId) {

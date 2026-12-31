@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.Duration;
 import java.util.Map;
 
 @Service
@@ -37,14 +38,14 @@ public class GeminiService {
                 )
         );
 
-        String response = webClient.post()
-                .uri(geminiApiUrl + geminiApiKey)
+        return webClient.post()
+                .uri(geminiApiUrl)
                 .header("Content-Type", "application/json")
+                .header("x-goog-api-key", geminiApiKey)
                 .bodyValue(requestBody)
                 .retrieve()
                 .bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(30))
                 .block();
-
-        return response;
     }
 }
