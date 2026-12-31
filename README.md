@@ -7,6 +7,7 @@ A microservices application for logging workouts and getting AI feedback on them
 - Sign up and log in through Keycloak (OAuth 2.0 with PKCE)
 - Log workouts with type, duration and calories burned
 - Asynchronous AI analysis of each workout through RabbitMQ
+- Outbox-based publish retries and a dead-letter queue for failed messages
 - Improvements, next-workout suggestions and safety guidance
 - Service discovery, centralized configuration and a single API gateway
 
@@ -52,7 +53,7 @@ activityservice/       Workout logging and event publishing
 aiservice/             AI recommendations
 fitness-app-frontend/  React client
 keycloak/              Realm import file
-docker-compose.yml     PostgreSQL, RabbitMQ, Keycloak
+docker-compose.yml     PostgreSQL, MongoDB, RabbitMQ, Keycloak
 start-all.ps1          Windows startup script
 ```
 
@@ -63,7 +64,6 @@ start-all.ps1          Windows startup script
 - JDK 21
 - Node.js 20 or later
 - Docker with Docker Compose
-- MongoDB running locally on port `27017` (not included in Docker Compose)
 - A [Google Gemini API key](https://aistudio.google.com/apikey)
 
 ### 1. Clone the repository
@@ -86,13 +86,13 @@ Replace `<model-name>` with a Gemini model available to your key. The URL must e
 
 ### 3. Start the infrastructure
 
-Make sure MongoDB is running, then:
+From the project root:
 
 ```bash
 docker compose up -d
 ```
 
-This starts PostgreSQL, RabbitMQ and Keycloak, and imports the `fitness-oauth2` realm.
+This starts PostgreSQL, MongoDB, RabbitMQ and Keycloak, and imports the `fitness-oauth2` realm.
 
 ### 4. Build the services
 
@@ -192,15 +192,13 @@ All requests go through the gateway and need a valid token.
 ## Troubleshooting
 
 - **No AI recommendation:** check `.env`, the model name and the AI service logs.
-- **Script waits on MongoDB:** start your local MongoDB first.
-- **Port already in use:** stop any local PostgreSQL, RabbitMQ or other app using the ports above.
+- **MongoDB container fails to start:** stop any local MongoDB using port `27017`.
+- **Port already in use:** stop any local PostgreSQL, MongoDB, RabbitMQ or other app using the ports above.
 - **Changed the database password:** update it in the User Service configuration too (`configserver/src/main/resources/config/`).
 
 ## Future Improvements
 
-- Stronger authorization and ownership checks
-- Remove password storage from the User Service
-- Dead-letter queue and retries for failed messages
+- Ownership checks on recommendation endpoints
 - Input validation and consistent error responses
 - Unit and integration tests
 - Dockerize all services
