@@ -1,346 +1,58 @@
 services:
-  # Reverse proxy & automatic HTTPS termination (only public entrypoint)
-  caddy:
-    image: caddy:2-alpine
-    container_name: fitness-caddy
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
-      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is required}
-      AUTH_DOMAIN: ${AUTH_DOMAIN:?AUTH_DOMAIN is required}
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      frontend:
-        condition: service_healthy
-      gateway:
-        condition: service_healthy
-      keycloak:
-        condition: service_healthy
-    networks:
-      - edge
-      - internal
-
-  # --- Databases & Messaging (private internal network only) ---
   postgres:
     image: postgres:16-alpine
     container_name: fitness-postgres
-    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-fitness_user_db}
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-    expose:
-      - "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin@123}
+    ports:
+      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-fitness_user_db}"]
+      interval: 5s
       timeout: 5s
       retries: 10
-    networks:
-      - internal
-
-  keycloak-postgres:
-    image: postgres:16-alpine
-    container_name: fitness-keycloak-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${KEYCLOAK_DB:-keycloak}
-      POSTGRES_USER: ${KEYCLOAK_DB_USER:?KEYCLOAK_DB_USER is required}
-      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
-    expose:
-      - "5432"
-    volumes:
-      - keycloak_postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - internal
 
   mongodb:
     image: mongo:7
     container_name: fitness-mongodb
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}
-    expose:
-      - "27017"
+    ports:
+      - "27017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet -u \"$${MONGO_INITDB_ROOT_USERNAME}\" -p \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks:
-      - internal
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: fitness-rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
-    expose:
-      - "5672"
-      - "15672"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 10
-    networks:
-      - internal
 
-  # --- Identity Provider (Keycloak production mode behind Caddy HTTPS) ---
   keycloak:
-    build:
-      context: ./keycloak
+    image: quay.io/keycloak/keycloak:26.0
     container_name: fitness-keycloak
-    restart: unless-stopped
-    command: ["start", "--optimized", "--import-realm"]
+    command: start-dev --import-realm
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?KC_BOOTSTRAP_ADMIN_USERNAME is required}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD is required}
-      KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/${KEYCLOAK_DB:-keycloak}
-      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:?KEYCLOAK_DB_USER is required}
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
-      KC_HOSTNAME: https://${AUTH_DOMAIN:?AUTH_DOMAIN is required}
-      KC_PROXY_HEADERS: xforwarded
-      KC_HTTP_ENABLED: "true"
-      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
-    expose:
-      - "8080"
-      - "9000"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+    ports:
+      - "8181:8080"
     volumes:
       - ./keycloak/fitness-oauth2-realm.json:/opt/keycloak/data/import/fitness-oauth2-realm.json:ro
-    depends_on:
-      keycloak-postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q 'UP' <&3"]
-      interval: 15s
-      timeout: 5s
-      start_period: 60s
-      retries: 10
-    networks:
-      - edge
-      - internal
-
-  # --- Spring Cloud Infrastructure (private internal network only) ---
-  configserver:
-    build:
-      context: ./configserver
-    container_name: fitness-configserver
-    restart: unless-stopped
-    expose:
-      - "8888"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8888/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 30s
-      retries: 5
-    networks:
-      - internal
-
-  eureka:
-    build:
-      context: ./eureka
-    container_name: fitness-eureka
-    restart: unless-stopped
-    expose:
-      - "8761"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8761/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 30s
-      retries: 5
-    networks:
-      - internal
-
-  # --- Application Microservices (private internal network only) ---
-  userservice:
-    build:
-      context: ./userservice
-    container_name: fitness-userservice
-    restart: unless-stopped
-    environment:
-      CONFIG_SERVER_URL: http://configserver:8888
-      EUREKA_URL: http://eureka:8761/eureka/
-      POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fitness_user_db}
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-    expose:
-      - "8081"
-    depends_on:
-      configserver:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 45s
-      retries: 5
-    networks:
-      - internal
-
-  activityservice:
-    build:
-      context: ./activityservice
-    container_name: fitness-activityservice
-    restart: unless-stopped
-    environment:
-      CONFIG_SERVER_URL: http://configserver:8888
-      EUREKA_URL: http://eureka:8761/eureka/
-      ACTIVITY_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required}:${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}@mongodb:27017/fitnessactivity?authSource=admin
-      ACTIVITY_MONGODB_DATABASE: fitnessactivity
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
-    expose:
-      - "8082"
-    depends_on:
-      configserver:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      userservice:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 45s
-      retries: 5
-    networks:
-      - internal
-
-  aiservice:
-    build:
-      context: ./aiservice
-    container_name: fitness-aiservice
-    restart: unless-stopped
-    environment:
-      CONFIG_SERVER_URL: http://configserver:8888
-      EUREKA_URL: http://eureka:8761/eureka/
-      AI_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required}:${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}@mongodb:27017/fitnessrecommendation?authSource=admin
-      AI_MONGODB_DATABASE: fitnessrecommendation
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
-      GEMINI_API_URL: ${GEMINI_API_URL:?GEMINI_API_URL is required}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
-    expose:
-      - "8083"
-    depends_on:
-      configserver:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 45s
-      retries: 5
-    networks:
-      - internal
-      - egress
-
-  # --- Public-facing Edge Services (reached via Caddy HTTPS proxy) ---
-  gateway:
-    build:
-      context: ./gateway
-    container_name: fitness-gateway
-    restart: unless-stopped
-    environment:
-      CONFIG_SERVER_URL: http://configserver:8888
-      EUREKA_URL: http://eureka:8761/eureka/
-      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/fitness-oauth2/protocol/openid-connect/certs
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
-      RATE_LIMIT_REQUESTS_PER_MINUTE: ${RATE_LIMIT_REQUESTS_PER_MINUTE:-60}
-      RATE_LIMIT_ACTIVITY_CREATE_PER_MINUTE: ${RATE_LIMIT_ACTIVITY_CREATE_PER_MINUTE:-10}
-    expose:
-      - "8080"
-    depends_on:
-      configserver:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      keycloak:
-        condition: service_healthy
-      userservice:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
-      interval: 15s
-      timeout: 5s
-      start_period: 45s
-      retries: 5
-    networks:
-      - edge
-      - internal
-
-  frontend:
-    build:
-      context: ./fitness-app-frontend
-      args:
-        VITE_API_URL: ${VITE_API_URL:?VITE_API_URL is required}
-        VITE_KEYCLOAK_URL: ${VITE_KEYCLOAK_URL:?VITE_KEYCLOAK_URL is required}
-        VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-fitness-oauth2}
-        VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-oauth2-pkce-client}
-        VITE_APP_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
-    container_name: fitness-frontend
-    restart: unless-stopped
-    expose:
-      - "80"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ > /dev/null 2>&1"]
-      interval: 15s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
-    networks:
-      - edge
-
-networks:
-  edge:
-  egress:
-  internal:
-    internal: true
 
 volumes:
   postgres_data:
-  keycloak_postgres_data:
   mongo_data:
-  caddy_data:
-  caddy_config:

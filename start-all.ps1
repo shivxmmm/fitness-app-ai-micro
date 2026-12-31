@@ -24,27 +24,50 @@ if (-not (Test-Path $JavaExe)) {
     throw "Java not found at $JavaExe. Pass -JavaHome <path-to-jdk-21>."
 }
 
+function Test-Port {
+    param([int]$Port)
+    foreach ($addr in @("127.0.0.1", "::1")) {
+        $family = if ($addr -eq "::1") {
+            [System.Net.Sockets.AddressFamily]::InterNetworkV6
+        } else {
+            [System.Net.Sockets.AddressFamily]::InterNetwork
+        }
+        $client = New-Object System.Net.Sockets.TcpClient($family)
+        try {
+            $client.Connect($addr, $Port)
+            $client.Close()
+            return $true
+        } catch {
+            $client.Dispose()
+        }
+    }
+    return $false
+}
+
 function Wait-Port {
     param([int]$Port, [string]$Name, [int]$TimeoutSeconds = 120)
     Write-Host "Waiting for $Name on port $Port..." -ForegroundColor Cyan
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $client = New-Object System.Net.Sockets.TcpClient
-        try {
-            $client.Connect("127.0.0.1", $Port)
-            $client.Close()
+        if (Test-Port -Port $Port) {
             Write-Host "  $Name is ready on port $Port." -ForegroundColor Green
             return
-        } catch {
-            $client.Dispose()
-            Start-Sleep -Seconds 2
         }
+        Start-Sleep -Seconds 2
     }
     throw "Timed out waiting for $Name on port $Port."
 }
 
-Write-Host "Starting PostgreSQL, MongoDB, RabbitMQ, and Keycloak via Docker Compose..." -ForegroundColor Yellow
-docker compose -f (Join-Path $Root "docker-compose.yml") up -d
+$composeFile = Join-Path $Root "docker-compose.yml"
+$infraServices = @("postgres", "rabbitmq", "keycloak")
+if (Test-Port -Port 27017) {
+    Write-Host "Local MongoDB already listening on port 27017; skipping Docker mongodb container." -ForegroundColor Cyan
+} else {
+    $infraServices += "mongodb"
+}
+
+Write-Host "Starting $($infraServices -join ', ') via Docker Compose..." -ForegroundColor Yellow
+docker compose -f $composeFile up -d @infraServices
 
 Wait-Port -Port 27017 -Name "MongoDB"
 Wait-Port -Port 5432 -Name "PostgreSQL"
@@ -56,6 +79,10 @@ New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 function Start-ServiceJar {
     param([string]$Folder, [string]$JarPrefix, [int]$Port)
+    if (Test-Port -Port $Port) {
+        Write-Host "$Folder is already running on port $Port, skipping." -ForegroundColor Cyan
+        return
+    }
     $jar = Get-ChildItem (Join-Path $Root "$Folder\target") -Filter "$JarPrefix-*.jar" |
         Where-Object { $_.Name -notmatch "plain" } |
         Select-Object -First 1
@@ -81,14 +108,18 @@ Start-ServiceJar -Folder "activityservice" -JarPrefix "activityservice" -Port 80
 Start-ServiceJar -Folder "aiservice" -JarPrefix "aiservice" -Port 8083
 Start-ServiceJar -Folder "gateway" -JarPrefix "gateway" -Port 8080
 
-Write-Host "Starting frontend dev server..." -ForegroundColor Yellow
-Start-Process -FilePath "cmd.exe" `
-    -ArgumentList "/c", "npm run dev" `
-    -WorkingDirectory (Join-Path $Root "fitness-app-frontend") `
-    -RedirectStandardOutput (Join-Path $LogDir "frontend.out.log") `
-    -RedirectStandardError (Join-Path $LogDir "frontend.err.log") `
-    -WindowStyle Hidden | Out-Null
-Wait-Port -Port 5173 -Name "Frontend (Vite)" -TimeoutSeconds 60
+if (Test-Port -Port 5173) {
+    Write-Host "Frontend is already running on port 5173, skipping." -ForegroundColor Cyan
+} else {
+    Write-Host "Starting frontend dev server..." -ForegroundColor Yellow
+    Start-Process -FilePath "cmd.exe" `
+        -ArgumentList "/c", "npm run dev" `
+        -WorkingDirectory (Join-Path $Root "fitness-app-frontend") `
+        -RedirectStandardOutput (Join-Path $LogDir "frontend.out.log") `
+        -RedirectStandardError (Join-Path $LogDir "frontend.err.log") `
+        -WindowStyle Hidden | Out-Null
+    Wait-Port -Port 5173 -Name "Frontend (Vite)" -TimeoutSeconds 60
+}
 
 Write-Host ""
 Write-Host "All services are running!" -ForegroundColor Green

@@ -1,4 +1,4 @@
-const keycloakUrl = (import.meta.env.VITE_KEYCLOAK_URL || "").replace(/\/$/, "");
+const keycloakUrl = (import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8181").replace(/\/$/, "");
 const keycloakRealm = import.meta.env.VITE_KEYCLOAK_REALM || "fitness-oauth2";
 const clientId = import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "oauth2-pkce-client";
 const redirectUri = (import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, "");

@@ -14,14 +14,13 @@
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "rootUrl": "${FRONTEND_URL}",
-      "baseUrl": "${FRONTEND_URL}",
       "redirectUris": [
-        "${FRONTEND_URL}",
-        "${FRONTEND_URL}/*"
+        "http://localhost:5173",
+        "http://localhost:5173/*"
       ],
       "webOrigins": [
-        "${FRONTEND_URL}"
+        "http://localhost:5173",
+        "+"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"
@@ -39,6 +38,24 @@
         "phone",
         "offline_access",
         "microprofile-jwt"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "4fcba8f3-5449-4563-8af4-7a75d11bea1d",
+      "username": "testuser",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "test@fitness.local",
+      "firstName": "Test",
+      "lastName": "User",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password123",
+          "temporary": false
+        }
       ]
     }
   ]
