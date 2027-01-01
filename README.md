@@ -1,6 +1,10 @@
 # AI-Powered Fitness Tracking Application
 
-A microservices application for logging workouts and getting AI feedback on them. Built with Spring Boot, React and Google Gemini.
+A microservices application that logs your workouts and uses Google Gemini to suggest how to improve them.
+
+![Java](https://img.shields.io/badge/Java-21-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-microservices-6DB33F) ![React](https://img.shields.io/badge/React-19-61DAFB) ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-messaging-FF6600)
+
+**Contents:** [Features](#features) · [Architecture](#architecture) · [Tech Stack](#tech-stack) · [Getting Started](#getting-started) · [API](#api-endpoints) · [Troubleshooting](#troubleshooting)
 
 ## Features
 
@@ -10,6 +14,7 @@ A microservices application for logging workouts and getting AI feedback on them
 - Outbox-based publish retries and a dead-letter queue for failed messages
 - Improvements, next-workout suggestions and safety guidance
 - Service discovery, centralized configuration and a single API gateway
+- Per-user access checks, input validation and rate limiting at the gateway
 
 ## Architecture
 
@@ -28,7 +33,23 @@ flowchart LR
     AI --> G[Gemini API]
 ```
 
-All services register with Eureka and load their settings from the Config Server.
+The backend services register with Eureka and load their settings from the Config Server.
+
+### How a workout is processed
+
+1. The gateway verifies your token and forwards the request with your user ID.
+2. The Activity Service saves the workout and publishes an event to RabbitMQ.
+3. The AI Service consumes the event and asks Gemini for an analysis.
+4. The recommendation is saved and shown in the app.
+
+| Service | Port |
+|---|---|
+| Gateway | 8080 |
+| User Service | 8081 |
+| Activity Service | 8082 |
+| AI Service | 8083 |
+| Eureka | 8761 |
+| Config Server | 8888 |
 
 ## Tech Stack
 
@@ -54,6 +75,7 @@ aiservice/             AI recommendations
 fitness-app-frontend/  React client
 keycloak/              Realm import file
 docker-compose.yml     PostgreSQL, MongoDB, RabbitMQ, Keycloak
+scripts/               Database migrations
 start-all.ps1          Windows startup script
 ```
 
@@ -75,14 +97,12 @@ cd fitness-app-ai-micro
 
 ### 2. Configure Gemini
 
-Create a `.env` file in the project root. Do not commit it.
+Create a `.env` file in the project root. Never commit it.
 
 ```env
-GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/<model-name>:generateContent?key=
+GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent
 GEMINI_API_KEY=your_api_key
 ```
-
-Replace `<model-name>` with a Gemini model available to your key. The URL must end with `?key=`.
 
 ### 3. Start the infrastructure
 
@@ -124,7 +144,7 @@ cd ..
 
 ### 6. Run the application
 
-**Windows:** the script loads `.env`, starts all services and the frontend.
+**Windows:** the script loads `.env`, starts the infrastructure, services and frontend. Then open http://localhost:5173.
 
 ```powershell
 .\start-all.ps1
@@ -176,13 +196,11 @@ These credentials are for local development only.
 
 ## API Endpoints
 
-All requests go through the gateway and need a valid token.
+All requests go through the gateway and need a valid token. Users can only access their own data.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/users/register` | Register a user |
 | GET | `/api/users/{userId}` | Get a user profile |
-| GET | `/api/users/{userId}/validate` | Check that a user exists |
 | POST | `/api/activities` | Log an activity |
 | GET | `/api/activities` | List your activities |
 | GET | `/api/activities/{activityId}` | Get one activity |
@@ -191,17 +209,19 @@ All requests go through the gateway and need a valid token.
 
 ## Troubleshooting
 
-- **No AI recommendation:** check `.env`, the model name and the AI service logs.
+- **No AI recommendation:** check your Gemini key, the model URL and `logs/aiservice.out.log`.
 - **MongoDB container fails to start:** stop any local MongoDB using port `27017`.
 - **Port already in use:** stop any local PostgreSQL, MongoDB, RabbitMQ or other app using the ports above.
-- **Changed the database password:** update it in the User Service configuration too (`configserver/src/main/resources/config/`).
+- **User Service fails on an old database:** run `scripts/migrations/drop-password-column.sql`.
+- **RabbitMQ `PRECONDITION_FAILED`:** delete the old `activity.queue` in the RabbitMQ UI and restart.
+- **Changed the database password:** set `POSTGRES_PASSWORD` in `.env`. An existing database volume keeps its old password.
 
 ## Future Improvements
 
-- Ownership checks on recommendation endpoints
-- Input validation and consistent error responses
 - Unit and integration tests
-- Dockerize all services
+- Dockerfiles and a production deployment setup
+- Authentication between internal services
+- Database backups and monitoring
 
 ## Author
 
